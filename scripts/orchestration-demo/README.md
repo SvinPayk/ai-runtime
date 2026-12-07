@@ -12,6 +12,9 @@ powershell -File scripts/bootstrap.ps1 -WithOrchestration
 `seed/langfuse` в проект Langfuse оркестратора, поднимает три A2A-адаптера и
 запускает smoke-тесты IPAM/Routing.
 
+Подробная схема протокола, состояний задачи и ограничений:
+[`docs/a2a.md`](../../docs/a2a.md).
+
 Стенд использует работающие OpenCode IPAM и OpenCode Routing из корневого README. Compose поднимает третий OpenCode из того же локального образа и три отдельных контейнера A2A. Адаптеры используют официальный Python SDK A2A и OpenCode V2 API.
 
 Профиль `agent-network-orchestrator` в проекте Langfuse `orchestrator-opencode-runtime` управляет выбором доменов и сводкой. Профиль должен иметь метку `production` и тег `opencode-orchestrator`. В `config.opencode.tools` указаны `a2a_call` для вызовов доменов и `registry_loadSkill` для чтения навыков из того же проекта. Чтобы навык был доступен агенту, опубликуйте его с тем же тегом и меткой `production`.

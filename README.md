@@ -70,6 +70,14 @@ Routing — в `LANGFUSE_ROUTING_PUBLIC_KEY` / `LANGFUSE_ROUTING_SECRET_KEY`, а
 - `scripts/bootstrap.ps1` / `scripts/bootstrap.sh` — сборка, запуск, seed и
   smoke-тесты на чистой машине.
 
+## Документация
+
+- [Архитектура и схемы](docs/architecture.md) — топология, путь запроса,
+  границы доверия, разделение «код vs LLM», порты.
+- [Как работает A2A](docs/a2a.md) — Agent Card, `message:send`,
+  task/status/artifacts, три адаптера, gateway и inspector.
+- [Индекс документации](docs/README.md) — карта репозитория и три команды.
+
 ## Требования
 
 - Docker Desktop (Windows/macOS) или Docker Engine с Compose v2 (Linux).
