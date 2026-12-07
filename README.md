@@ -545,6 +545,9 @@ node scripts/langfuse/create-eval-rule.mjs
 
 # создать дашборд
 node scripts/langfuse/create-dashboard.mjs
+
+# точечный вызов Langfuse MCP для отладки
+node scripts/langfuse/mcp-call.mjs <tool> '<json-args>'
 ```
 
 Для сравнения версий опубликуйте новую версию prompt/skill с label
