@@ -63,11 +63,19 @@ function Require-Value {
 
 function Invoke-Docker {
     param([string[]]$Arguments)
-    # Docker Compose writes progress to stderr. Merge it into the host stream so
-    # Windows PowerShell does not render every progress line as an error record.
-    & docker @Arguments 2>&1 | ForEach-Object { Write-Host $_ }
-    if ($LASTEXITCODE -ne 0) {
-        throw "docker $($Arguments -join ' ') failed with exit code $LASTEXITCODE"
+    # Docker Compose writes progress to stderr. With $ErrorActionPreference=Stop,
+    # Windows PowerShell 5.1 turns the first stderr line into a terminating
+    # error. Relax it only around the native call and keep the real exit code.
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & docker @Arguments 2>&1 | ForEach-Object { Write-Host $_ }
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    if ($code -ne 0) {
+        throw "docker $($Arguments -join ' ') failed with exit code $code"
     }
 }
 

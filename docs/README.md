@@ -56,7 +56,7 @@ flowchart LR
 ## Три команды
 
 ```powershell
-# 1. проверить .env и зависимости
+# 1. проверить .env
 powershell -File scripts/bootstrap.ps1 -Check
 
 # 2. поднять демо с A2A

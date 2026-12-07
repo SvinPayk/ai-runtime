@@ -67,8 +67,8 @@ Routing — в `LANGFUSE_ROUTING_PUBLIC_KEY` / `LANGFUSE_ROUTING_SECRET_KEY`, а
   skill `netbox-capacity`; это единственный источник содержимого Langfuse.
 - `scripts/seed-langfuse-content.mjs` — идемпотентная заливка prompt/skill в
   Langfuse с тегами домена и меткой `production`.
-- `scripts/bootstrap.ps1` / `scripts/bootstrap.sh` — сборка, запуск, seed и
-  smoke-тесты на чистой машине.
+- `scripts/bootstrap.ps1` / `scripts/bootstrap.sh` / `scripts/bootstrap.cmd` —
+  сборка, запуск, seed и smoke-тесты на чистой машине.
 
 ## Документация
 
@@ -87,8 +87,8 @@ Routing — в `LANGFUSE_ROUTING_PUBLIC_KEY` / `LANGFUSE_ROUTING_SECRET_KEY`, а
   общего проекта.
 - NetBox с API-токеном: публичное демо `https://demo.netbox.dev/` или свой
   инстанс. Демо сбрасывается ночью, поэтому для стабильного стенда лучше свой.
-- Свободные loopback-порты `14096` и `14097` (и `14100` для A2A); меняются в
-  `.env`.
+- Свободные loopback-порты `14096`, `14097`, `14100` и `14110–14130` для A2A;
+  порты OpenCode меняются в `.env`.
 
 ## Быстрый старт на чистой машине
 
