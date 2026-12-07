@@ -1,0 +1,9 @@
+.env
+.env.*
+.git
+.gitignore
+*.log
+workspace
+data
+spec.md
+README.md

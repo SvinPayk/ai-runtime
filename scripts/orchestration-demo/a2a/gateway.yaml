@@ -1,0 +1,11 @@
+config:
+  logging:
+    format: json
+binds:
+  - port: 8080
+    listeners:
+      - routes:
+          - policies:
+              a2a: {}
+            backends:
+              - host: a2a-orchestrator:8080

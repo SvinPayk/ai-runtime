@@ -1,0 +1,83 @@
+x-a2a: &a2a
+  image: opencode-a2a-adapter:local
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/.well-known/agent-card.json', timeout=2).close()"]
+    interval: 5s
+    timeout: 3s
+    retries: 5
+
+services:
+  orchestrator:
+    networks: [default, a2a]
+    environment:
+      A2A_IPAM_URL: http://a2a-ipam:8080
+      A2A_ROUTING_URL: http://a2a-routing:8080
+
+  a2a-inspector:
+    image: ghcr.io/a2aproject/a2a-inspector:v1.0.0-alpha.2
+    restart: unless-stopped
+    command: [--host, 0.0.0.0, --port, '8080', --no-open, --agent-card, 'http://a2a-gateway:8080/.well-known/agent-card.json']
+    depends_on:
+      a2a-gateway: {condition: service_started}
+    ports: ['127.0.0.1:14120:8080']
+    networks: [a2a]
+
+  a2a-gateway:
+    image: ghcr.io/agentgateway/agentgateway:v1.8.1
+    restart: unless-stopped
+    command: [-f, /etc/agentgateway/config.yaml]
+    depends_on:
+      a2a-orchestrator:
+        condition: service_healthy
+        restart: true
+    volumes:
+      - ./a2a/gateway.yaml:/etc/agentgateway/config.yaml:ro
+    ports: ['127.0.0.1:14130:8080']
+    networks: [a2a]
+
+  a2a-orchestrator:
+    <<: *a2a
+    build: ./a2a
+    depends_on:
+      orchestrator: {condition: service_healthy}
+      a2a-ipam: {condition: service_healthy}
+      a2a-routing: {condition: service_healthy}
+    environment:
+      A2A_ROLE: orchestrator
+      A2A_PUBLIC_URL: http://127.0.0.1:14110
+      OPENCODE_URL: http://orchestrator:4096
+      OPENCODE_PASSWORD: ${OPENCODE_SERVER_PASSWORD:?set OPENCODE_SERVER_PASSWORD in .env}
+    ports: ['127.0.0.1:14110:8080']
+    networks: [default, a2a]
+
+  a2a-ipam:
+    <<: *a2a
+    environment:
+      A2A_ROLE: ipam
+      A2A_PUBLIC_URL: http://127.0.0.1:14111
+      OPENCODE_URL: http://opencode:4096
+      OPENCODE_PASSWORD: ${OPENCODE_SERVER_PASSWORD:?set OPENCODE_SERVER_PASSWORD in .env}
+    ports: ['127.0.0.1:14111:8080']
+    networks: [ipam, a2a]
+
+  a2a-routing:
+    <<: *a2a
+    environment:
+      A2A_ROLE: routing
+      A2A_PUBLIC_URL: http://127.0.0.1:14112
+      OPENCODE_URL: http://opencode:4096
+      OPENCODE_PASSWORD: ${OPENCODE_ROUTING_SERVER_PASSWORD:-${OPENCODE_SERVER_PASSWORD:?set OPENCODE_SERVER_PASSWORD in .env}}
+    ports: ['127.0.0.1:14112:8080']
+    networks: [routing, a2a]
+
+networks:
+  a2a: {}
+  ipam:
+    external: true
+    name: opencode-runtime_default
+  routing:
+    external: true
+    name: opencode-routing_default

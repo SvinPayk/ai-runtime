@@ -1,0 +1,22 @@
+name: opencode-orchestration-demo
+services:
+  orchestrator:
+    image: ${OPENCODE_RUNTIME_IMAGE:-opencode-runtime:local}
+    ports:
+      - "127.0.0.1:14100:4096"
+    environment:
+      OPENCODE_SERVER_PASSWORD: ${OPENCODE_SERVER_PASSWORD:?set OPENCODE_SERVER_PASSWORD in .env}
+      OPENCODE_MODEL: ${OPENCODE_MODEL:-openai/default}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL_ID: ${LLM_MODEL_ID:-gpt-4.1-mini}
+      LANGFUSE_BASE_URL: ${LANGFUSE_ORCHESTRATOR_BASE_URL:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_ORCHESTRATOR_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_ORCHESTRATOR_SECRET_KEY:-}
+      LANGFUSE_DOMAIN_TAG: ${LANGFUSE_ORCHESTRATOR_DOMAIN_TAG:-opencode-orchestrator}
+      LANGFUSE_TRACING_ENABLED: ${LANGFUSE_ORCHESTRATOR_TRACING_ENABLED:-true}
+    volumes:
+      - ./config:/etc/opencode:ro
+      - ../../runtime/opencode/plugins:/opt/opencode/plugins:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
