@@ -1,0 +1,11 @@
+{
+    "opencode":  {
+                     "description":  "Делегирует вопросы об инфраструктуре доменным агентам и собирает ответ",
+                     "mode":  "primary",
+                     "steps":  8,
+                     "tools":  [
+                                   "a2a_call",
+                                   "registry_loadSkill"
+                               ]
+                 }
+}

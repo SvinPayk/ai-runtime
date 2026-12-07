@@ -208,9 +208,11 @@ const task = async (item) => {
   }
 }
 
-const experimentName = process.env.EXPERIMENT_NAME || "baseline-prompt-v3-skill-v2"
-const promptVersion = Number(process.env.PROMPT_VERSION || 3)
-const skillVersion = Number(process.env.SKILL_VERSION || 2)
+// These values only label the experiment metadata. The runtime always resolves
+// the `production` label; move that label in Langfuse before a candidate run.
+const experimentName = process.env.EXPERIMENT_NAME || "local-experiment"
+const promptVersion = process.env.PROMPT_VERSION || "production"
+const skillVersion = process.env.SKILL_VERSION || "production"
 
 const dataset = await langfuse.dataset.get("netbox-capacity-regression")
 

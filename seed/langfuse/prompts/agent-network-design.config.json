@@ -1,0 +1,15 @@
+{
+    "opencode":  {
+                     "description":  "Network design engineer for the NetBox demo. Takes natural-language requests, reads the network-design procedure from Langfuse, and searches NetBox read-only.",
+                     "mode":  "primary",
+                     "steps":  30,
+                     "tools":  [
+                                   "registry_loadSkill",
+                                   "netbox_netbox_get_objects",
+                                   "netbox_netbox_get_object_by_id",
+                                   "netbox_netbox_get_changelogs",
+                                   "netbox_netbox_search_objects",
+                                   "netbox_netbox_get_available_prefixes"
+                               ]
+                 }
+}

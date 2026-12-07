@@ -1,0 +1,19 @@
+{
+    "opencode":  {
+                     "description":  "Read public BGP, prefix, and ASN data from RIPEstat.",
+                     "mode":  "primary",
+                     "tools":  [
+                                   "ripestat_ripe_stat_whois",
+                                   "ripestat_network_info",
+                                   "ripestat_as_overview",
+                                   "ripestat_asn_neighbours",
+                                   "ripestat_bgp_state",
+                                   "ripestat_abuse_contact",
+                                   "ripestat_geoloc",
+                                   "ripestat_prefix_overview",
+                                   "ripestat_ripestat_announced_prefixes",
+                                   "ripestat_ripestat_asn_search",
+                                   "registry_loadSkill"
+                               ]
+                 }
+}

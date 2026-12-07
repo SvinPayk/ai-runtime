@@ -6,7 +6,7 @@
 
 ## Что внутри
 
-Один образ OpenCode запускается с двумя конфигурациями в одном репозитории.
+Один образ OpenCode запускается с тремя конфигурациями в одном репозитории.
 Каждый контейнер обслуживает свой сетевой домен и получает его профили
 агентов и скиллы из Langfuse через один общий плагин.
 
@@ -14,6 +14,7 @@
 |---|---|---|---|---|
 | Инвентаризация и IPAM | `localhost:14096` в текущем демо | NetBox, только чтение | `opencode-ipam` | `docker-compose.yml`, `runtime/opencode/opencode.jsonc` |
 | Публичная маршрутизация | `localhost:14097` | RIPEstat через Pipeworx | `opencode-routing` | `docker-compose.routing.yml`, `runtime/routing/opencode.jsonc` |
+| A2A-оркестрация | `localhost:14100` | IPAM/Routing через A2A | `opencode-orchestrator` | `scripts/orchestration-demo/*` |
 
 ```mermaid
 flowchart LR
@@ -21,15 +22,21 @@ flowchart LR
     IPAM -->|MCP| NetBox["NetBox"]
     LF2["ripe-opencode-runtime"] -->|REST| Routing["OpenCode Routing · 14097"]
     Routing -->|MCP| RIPE["RIPEstat"]
+    LF3["orchestrator-opencode-runtime"] -->|REST| ORCH["OpenCode Orchestrator · 14100"]
+    ORCH -->|A2A| IPAM
+    ORCH -->|A2A| Routing
 ```
 
-В текущем демо используются проекты Langfuse `netbox-opencode-runtime` и
-`ripe-opencode-runtime`. Для нового развёртывания задайте ключи проекта IPAM в
-`LANGFUSE_IPAM_PUBLIC_KEY` / `LANGFUSE_IPAM_SECRET_KEY`, а ключи проекта
-Routing — в `LANGFUSE_ROUTING_PUBLIC_KEY` / `LANGFUSE_ROUTING_SECRET_KEY`.
-Для разных регионов также задайте соответствующие `*_BASE_URL`.
-Вариант с общим проектом использует общую пару
+В текущем демо используются проекты Langfuse `netbox-opencode-runtime`,
+`ripe-opencode-runtime` и `orchestrator-opencode-runtime`. Для нового
+развёртывания задайте ключи проекта IPAM в
+`LANGFUSE_IPAM_PUBLIC_KEY` / `LANGFUSE_IPAM_SECRET_KEY`, ключи проекта
+Routing — в `LANGFUSE_ROUTING_PUBLIC_KEY` / `LANGFUSE_ROUTING_SECRET_KEY`, а
+ключи оркестратора — в `LANGFUSE_ORCHESTRATOR_PUBLIC_KEY` /
+`LANGFUSE_ORCHESTRATOR_SECRET_KEY`. Для разных регионов также задайте
+соответствующие `*_BASE_URL`. Вариант с общим проектом использует общую пару
 `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` и теги для отбора содержимого.
+Тексты промптов и skill для всех трёх проектов лежат в `seed/langfuse`.
 
 - `Dockerfile` — образ на базе официального `ghcr.io/anomalyco/opencode`,
   версия закреплена (`2.4.4`), не `latest`.
@@ -56,39 +63,88 @@ Routing — в `LANGFUSE_ROUTING_PUBLIC_KEY` / `LANGFUSE_ROUTING_SECRET_KEY`.
   по `/24` на сайт и по четыре `/26` на площадку.
 - `scripts/ask-netbox.ps1` — один запрос на естественном языке к агенту
   `network-design` через API, с автоматической уборкой временной сессии.
+- `seed/langfuse/` — версионируемые тексты промптов, профили агентов и файлы
+  skill `netbox-capacity`; это единственный источник содержимого Langfuse.
+- `scripts/seed-langfuse-content.mjs` — идемпотентная заливка prompt/skill в
+  Langfuse с тегами домена и меткой `production`.
+- `scripts/bootstrap.ps1` / `scripts/bootstrap.sh` — сборка, запуск, seed и
+  smoke-тесты на чистой машине.
 
 ## Требования
 
-- Docker Desktop с Linux-контейнерами.
+- Docker Desktop (Windows/macOS) или Docker Engine с Compose v2 (Linux).
 - OpenAI-совместимый LLM-шлюз (chat completions + tool calls).
-- Проект Langfuse Cloud (EU по умолчанию) и его public/secret key.
-  Без ключей контейнер стартует, но агент не сможет читать промпты.
-- Свободный loopback-порт. По умолчанию `4096`; поменяйте
-  `OPENCODE_HOST_PORT`, если он занят.
+- Проект Langfuse Cloud (EU по умолчанию) и его public/secret key. Для
+  раздельных IPAM/Routing/Orchestrator — три проекта; можно начать с одного
+  общего проекта.
+- NetBox с API-токеном: публичное демо `https://demo.netbox.dev/` или свой
+  инстанс. Демо сбрасывается ночью, поэтому для стабильного стенда лучше свой.
+- Свободные loopback-порты `14096` и `14097` (и `14100` для A2A); меняются в
+  `.env`.
 
-## Запуск
+## Быстрый старт на чистой машине
 
 ```powershell
 Copy-Item .env.example .env
-# отредактируйте .env: пароль, LLM_BASE_URL, LLM_API_KEY, LLM_MODEL_ID,
-# LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
-docker compose build
-docker compose up -d
-docker compose ps
-docker compose logs -f
+# заполните .env: OPENCODE_SERVER_PASSWORD, LLM_API_KEY, ключи Langfuse,
+# NETBOX_URL, NETBOX_TOKEN, NETBOX_MCP_AUTH_TOKEN.
+# Для A2A также LANGFUSE_ORCHESTRATOR_PUBLIC_KEY/SECRET_KEY.
+powershell -File scripts/bootstrap.ps1
 ```
 
-Контейнер слушает только `127.0.0.1`:
+На Linux/macOS:
 
-```text
-http://127.0.0.1:4096
+```bash
+cp .env.example .env
+# заполните .env
+./scripts/bootstrap.sh
 ```
 
-Пользователь Basic auth всегда `opencode`, пароль — `OPENCODE_SERVER_PASSWORD`
-из `.env`.
+`bootstrap` идемпотентен: собирает образ, поднимает IPAM и NetBox MCP, заливает
+промпты и skill из `seed/langfuse` в Langfuse, сидит демо-IPAM, запускает
+Routing и оба smoke-теста. Повторный запуск не создаёт дубликаты. Если Node.js
+нет на хосте, seed Langfuse выполнится в контейнере `node:24-alpine`; если нет
+PowerShell 7 — NetBox seed выполнится в контейнере PowerShell.
+
+Проверить содержимое Langfuse без записи:
 
 ```powershell
-curl.exe -u opencode:<пароль> http://127.0.0.1:4096/api/info
+node scripts/seed-langfuse-content.mjs --check
+```
+
+Залить только недостающие версии:
+
+```powershell
+node scripts/seed-langfuse-content.mjs
+```
+
+### Ручной запуск
+
+Если не хотите использовать `bootstrap`:
+
+```powershell
+docker compose build
+docker compose up -d --wait
+node scripts/seed-langfuse-content.mjs
+powershell -File scripts/seed-netbox-demo.ps1
+docker compose exec -T opencode opencode-runtime-smoke
+docker compose -f docker-compose.routing.yml up -d --wait
+docker compose -f docker-compose.routing.yml exec -T opencode opencode-runtime-smoke internet-routing
+```
+
+Контейнеры слушают только `127.0.0.1`: `http://127.0.0.1:14096` (IPAM) и
+`http://127.0.0.1:14097` (Routing). Пользователь Basic auth всегда `opencode`,
+пароль — `OPENCODE_SERVER_PASSWORD` из `.env`.
+
+```powershell
+curl.exe -u opencode:<пароль> http://127.0.0.1:14096/api/info
+```
+
+Для экспериментов установите зависимости (в git их нет, `node_modules`
+игнорируется):
+
+```powershell
+npm ci --prefix scripts/langfuse/experiment
 ```
 
 ### Smoke-тест
@@ -111,8 +167,13 @@ docker compose -f docker-compose.routing.yml exec opencode opencode-runtime-smok
 задачам проверяйте по наличию `openai/default`:
 
 ```powershell
-curl.exe -s -u opencode:<пароль> http://127.0.0.1:4096/api/model
+curl.exe -s -u opencode:<пароль> http://127.0.0.1:14096/api/model
 ```
+
+`/api/info` — это liveness, а не readiness. Если Langfuse недоступен на старте,
+контейнер всё равно `healthy`, но агент ещё не зарегистрирован. `bootstrap` и
+`smoke` ждут появления `network-design` (или `internet-routing`) в
+`/api/agent`; для внешнего мониторинга используйте ту же проверку.
 
 ## Трейсинг в Langfuse
 
@@ -241,8 +302,7 @@ Langfuse v4 удаляет трейсы асинхронно: после `-Apply
 - Процесс работает не от root: UID/GID `10001`.
 - `/etc/opencode` — managed-конфигурация, смонтирована read-only.
 - `/workspace` — рабочая директория сессий.
-- `/home/opencode/.local/share/opencode` — named volume `opencode-data`:
-  SQLite, сессии, логи.
+- `/home/opencode` - named volume `opencode-data`: SQLite, сессии, логи, кэш.
 - Сеть: только исходящая к LLM-шлюзу и Langfuse; входящая — на loopback хоста.
 - `tini` — PID 1; `--init` в Compose не нужен.
 
@@ -347,11 +407,11 @@ powershell -File scripts/seed-netbox-demo.ps1
 
 ```powershell
 $h = @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:<пароль>")) }
-$s = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4096/api/session -Headers $h `
+$s = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:14096/api/session -Headers $h `
   -ContentType 'application/json' `
   -Body '{"title":"netbox-design","agent":"network-design","location":{"directory":"/workspace"}}'
 
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:4096/api/session/$($s.data.id)/prompt" -Headers $h `
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:14096/api/session/$($s.data.id)/prompt" -Headers $h `
   -ContentType 'application/json' `
   -Body '{"text":"Найди все /26 в пуле OpenCode Demo и покажи роли и шлюзы."}'
 ```
@@ -418,7 +478,7 @@ powershell -File scripts/ask-netbox.ps1 -Question "Предложи план д�
 ```powershell
 docker compose ps
 # netbox должен быть connected
-Invoke-RestMethod -Uri http://127.0.0.1:4096/api/mcp -Headers $h
+Invoke-RestMethod -Uri http://127.0.0.1:14096/api/mcp -Headers $h
 ```
 
 ### Наблюдаемость и eval
@@ -452,7 +512,7 @@ OpenCode, а не только сообщения провайдера.
 
 ```powershell
 # один раз установить зависимости эксперимента
-npm install --prefix scripts/langfuse/experiment
+npm ci --prefix scripts/langfuse/experiment
 
 # создать/обновить датасет
 powershell -File scripts/seed-langfuse-dataset.ps1
@@ -483,12 +543,20 @@ $env:SKILL_VERSION='4'
 node scripts/langfuse/experiment/run.mjs
 ```
 
+`PROMPT_VERSION` и `SKILL_VERSION` — только метки metadata прогона. Рантайм
+всегда читает label `production`; чтобы прогон действительно использовал v4,
+сначала переведите label в Langfuse.
+
 Дашборд **OpenCode NetBox Runtime** содержит: tool errors, tool p95 latency,
 ChatTurn p95 latency, tool calls, exact-prefix pass rate и read-only pass rate.
 
 [Открыть дашборд](https://cloud.langfuse.com/project/cmx9drji408d7ad0kep4k6r62/dashboards/cmxaurwwt0dhnad0kwwls6s6z).
 
 #### Baseline и сравнение версий
+
+`seed/langfuse` фиксирует текущую production-версию: prompt
+`agent-network-design` v2 и skill `netbox-capacity` v3. Прогоны с prompt v3 в
+таблице ниже — исторические; в текущем проекте Langfuse версии 3 нет.
 
 | Прогон | exact_prefixes | read_only | Комментарий |
 |---|---:|---:|---|
@@ -577,6 +645,14 @@ Actions); без неё алерт всё равно считает severity, н
 NetBox, тег `opencode-routing` — к RIPEstat. Плагин обновляет каталог
 каждые 60 секунд и использует сохранённый каталог при временном сбое API.
 
+Для демо исходники промптов и skill лежат в `seed/langfuse`. После правки в
+Langfuse UI перенесите изменение в seed-файлы, иначе чистый checkout
+развернёт старую версию. Синхронизация в обратную сторону:
+
+```powershell
+node scripts/seed-langfuse-content.mjs
+```
+
 Чтобы добавить агента, создайте текстовый промпт `agent-<id>` с тегом домена
 и меткой `production`. Текст становится системной инструкцией, имя
 без `agent-` становится ID в OpenCode. В поле **Config** задайте профиль:
@@ -606,13 +682,32 @@ NetBox, тег `opencode-routing` — к RIPEstat. Плагин обновляе
 RIPEstat использует тот же образ и запускается через
 `docker compose -f docker-compose.routing.yml up -d`.
 
+## A2A-оркестрация
+
+`scripts/orchestration-demo/` поднимает третий OpenCode
+(`network-orchestrator`) и три A2A-адаптера: оркестратор, IPAM и Routing.
+Оркестратор вызывает домены через `a2a_call`, адаптеры ходят в OpenCode API
+по HTTP.
+
+```powershell
+powershell -File scripts/bootstrap.ps1 -WithOrchestration
+# или вручную:
+docker compose --env-file .env -f scripts/orchestration-demo/compose.yml -f scripts/orchestration-demo/compose.a2a.yml build a2a-orchestrator
+docker compose --env-file .env -f scripts/orchestration-demo/compose.yml -f scripts/orchestration-demo/compose.a2a.yml up -d --wait
+node scripts/orchestration-demo/demo.mjs --report scripts/orchestration-demo/demo-run.html
+```
+
+Порты: orchestrator `14110`, IPAM `14111`, Routing `14112`, inspector `14120`,
+gateway `14130`. Подробности и ограничения — в
+[`scripts/orchestration-demo/README.md`](scripts/orchestration-demo/README.md).
+
 ## Проверка API
 
 Создать сессию:
 
 ```powershell
 $h = @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:<пароль>")) }
-$s = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4096/api/session -Headers $h `
+$s = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:14096/api/session -Headers $h `
   -ContentType 'application/json' `
   -Body '{"title":"task-1","agent":"network-design","location":{"directory":"/workspace"}}'
 $s.data.id
@@ -621,7 +716,7 @@ $s.data.id
 Отправить задачу:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:4096/api/session/$($s.data.id)/prompt" -Headers $h `
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:14096/api/session/$($s.data.id)/prompt" -Headers $h `
   -ContentType 'application/json' `
   -Body '{"text":"Which management prefixes are in the demo pool?"}'
 ```
@@ -629,8 +724,8 @@ Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:4096/api/session/$($s.data
 Дождаться завершения и прочитать сообщения:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:4096/api/experimental/session/$($s.data.id)/wait" -Headers $h
-Invoke-RestMethod -Uri "http://127.0.0.1:4096/api/session/$($s.data.id)/message" -Headers $h
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:14096/api/experimental/session/$($s.data.id)/wait" -Headers $h
+Invoke-RestMethod -Uri "http://127.0.0.1:14096/api/session/$($s.data.id)/message" -Headers $h
 ```
 
 ## Обновление версии
