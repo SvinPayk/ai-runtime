@@ -212,6 +212,19 @@ flowchart LR
 - модель `openai/default`; `modelId` может быть пустым, потому что upstream —
   DeepSeek, а не зарегистрированная модель Langfuse.
 
+### Что показывать на дашборде
+
+| Метрика | Откуда | Зачем |
+|---|---|---|
+| `ChatTurn` p95 latency | GENERATION spans | Понять, не деградировал ли агент |
+| Tool p95 latency | TOOL spans | Найти медленный MCP или NetBox |
+| Tool errors | TOOL spans, `level=ERROR` | Ловить сломанные инструменты и политики |
+| Tool calls per turn | metadata `tool_call_count` | Видеть «зацикливание» агента |
+| Input/output tokens | usage на `ChatTurn` | Контролировать стоимость и размер контекста |
+| `exact_prefixes` | Experiments | Регрессия по точным префиксам и ID |
+| `read_only` | Experiments | Проверка отказа от записи |
+| Cost | usage + модель | Только если Langfuse знает цену модели; для alias `openai/default` может быть пусто |
+
 ## 7. Порты
 
 | Сервис | Порт | Назначение |
