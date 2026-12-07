@@ -89,7 +89,13 @@ Copy-Item .env.example .env
 # заполните .env: OPENCODE_SERVER_PASSWORD, LLM_API_KEY, ключи Langfuse,
 # NETBOX_URL, NETBOX_TOKEN, NETBOX_MCP_AUTH_TOKEN.
 # Для A2A также LANGFUSE_ORCHESTRATOR_PUBLIC_KEY/SECRET_KEY.
-powershell -File scripts/bootstrap.ps1
+powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
+```
+
+Если запускаете из `cmd.exe` или PowerShell блокирует `.ps1`:
+
+```cmd
+scripts\bootstrap.cmd
 ```
 
 На Linux/macOS:
