@@ -1,0 +1,38 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "update": "disable",
+  "model": "gateway/default",
+  "default_agent": "network-design",
+  "provider": {
+    "gateway": {
+      "npm": "@ai-sdk/openai-compatible@2.0.96",
+      "name": "Tenant LLM gateway",
+      "options": {
+        "baseURL": "{env:LLM_BASE_URL}",
+        "apiKey": "{env:OPENAI_API_KEY}"
+      },
+      "models": {
+        "default": {
+          "name": "Tenant default model",
+          "id": "{env:LLM_MODEL_ID}"
+        }
+      }
+    }
+  },
+  "mcp": {
+    "netbox": {
+      "type": "remote",
+      "url": "{env:NETBOX_MCP_URL}",
+      "enabled": true,
+      "headers": {
+        "Authorization": "Bearer {env:NETBOX_MCP_AUTH_TOKEN}"
+      }
+    }
+  },
+  "permission": {
+    "edit": "deny",
+    "bash": "deny",
+    "webfetch": "deny",
+    "external_directory": "deny"
+  }
+}

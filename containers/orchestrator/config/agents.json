@@ -1,0 +1,12 @@
+[
+  {
+    "name": "ipam",
+    "url": "http://a2a-ipam:8000",
+    "description": "NetBox, инвентаризация, сайты, пул OpenCode Demo, префиксы и IP-адреса"
+  },
+  {
+    "name": "routing",
+    "url": "http://a2a-routing:8000",
+    "description": "RIPEstat, публичные автономные системы, BGP и анонсы префиксов"
+  }
+]

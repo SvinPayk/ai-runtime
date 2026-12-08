@@ -1,0 +1,15 @@
+{
+    "opencode":  {
+                     "description":  "Инженер по проектированию сетей для демо NetBox. Принимает запросы на естественном языке, читает процедуру network-design из Langfuse и выполняет read-only поиск в NetBox.",
+                     "mode":  "primary",
+                     "steps":  30,
+                     "tools":  [
+                                   "registry_loadSkill",
+                                   "netbox_netbox_get_objects",
+                                   "netbox_netbox_get_object_by_id",
+                                   "netbox_netbox_get_changelogs",
+                                   "netbox_netbox_search_objects",
+                                   "netbox_netbox_get_available_prefixes"
+                               ]
+                 }
+}

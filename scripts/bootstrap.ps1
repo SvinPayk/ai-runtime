@@ -8,7 +8,7 @@
     1. validate .env
     2. build the pinned image
     3. start the IPAM tenant and NetBox MCP
-    4. sync prompts and skills from seed/langfuse into Langfuse
+    4. sync prompts and skills from containers/*/langfuse into Langfuse
     5. seed the NetBox demo data (idempotent)
     6. start the Routing tenant and run both smoke tests
     7. optionally start the A2A orchestration demo
@@ -108,9 +108,9 @@ function Invoke-NetBoxSeed {
     Push-Location $repo
     try {
         if ($pwsh) {
-            & $pwsh.Source -NoProfile -File scripts/seed-netbox-demo.ps1
+            & $pwsh.Source -NoProfile -File containers/ipam/scripts/seed-netbox-demo.ps1
         } elseif ($powershell) {
-            & $powershell.Source -NoProfile -File scripts/seed-netbox-demo.ps1
+            & $powershell.Source -NoProfile -File containers/ipam/scripts/seed-netbox-demo.ps1
         } else {
             $mount = $repo -replace '\\', '/'
             Invoke-Docker @(
@@ -119,7 +119,7 @@ function Invoke-NetBoxSeed {
                 '-w', '/work',
                 '--env-file', $EnvFile,
                 'mcr.microsoft.com/powershell:lts-alpine',
-                'pwsh', '-NoProfile', '-File', 'scripts/seed-netbox-demo.ps1'
+                'pwsh', '-NoProfile', '-File', 'containers/ipam/scripts/seed-netbox-demo.ps1'
             )
         }
     } finally {
@@ -157,13 +157,13 @@ if ($Check) { return }
 if (-not $SkipBuild) {
     Write-Host "`nBuilding the runtime image"
     Push-Location $repo
-    try { Invoke-Docker @('compose', '--env-file', $EnvFile, 'build') } finally { Pop-Location }
+    try { Invoke-Docker @('compose', '--env-file', $EnvFile, '-f', 'containers/ipam/compose.yml', 'build') } finally { Pop-Location }
 }
 
 Write-Host "`nStarting the IPAM tenant"
 Push-Location $repo
 try {
-    Invoke-Docker @('compose', '--env-file', $EnvFile, 'up', '-d', '--wait')
+    Invoke-Docker @('compose', '--env-file', $EnvFile, '-f', 'containers/ipam/compose.yml', 'up', '-d', '--wait')
 } finally { Pop-Location }
 
 Write-Host "`nSeeding Langfuse prompts and skills"
@@ -184,18 +184,18 @@ if (-not $SkipNetBox) {
 Write-Host "`nSmoke-testing the IPAM tenant"
 Push-Location $repo
 try {
-    Invoke-Docker @('compose', '--env-file', $EnvFile, 'exec', '-T', 'opencode', 'opencode-runtime-smoke')
+    Invoke-Docker @('compose', '--env-file', $EnvFile, '-f', 'containers/ipam/compose.yml', 'exec', '-T', 'opencode', 'opencode-runtime-smoke')
 
     Write-Host "`nStarting the Routing tenant"
-    Invoke-Docker @('compose', '--env-file', $EnvFile, '-f', 'docker-compose.routing.yml', 'up', '-d', '--wait')
-    Invoke-Docker @('compose', '--env-file', $EnvFile, '-f', 'docker-compose.routing.yml', 'exec', '-T', 'opencode', 'opencode-runtime-smoke', 'internet-routing')
+    Invoke-Docker @('compose', '--env-file', $EnvFile, '-f', 'containers/routing/compose.yml', 'up', '-d', '--wait')
+    Invoke-Docker @('compose', '--env-file', $EnvFile, '-f', 'containers/routing/compose.yml', 'exec', '-T', 'opencode', 'opencode-runtime-smoke', 'internet-routing')
 
     if ($WithOrchestration) {
         Write-Host "`nStarting the A2A orchestration demo"
         $a2a = @(
             'compose', '--env-file', $EnvFile,
-            '-f', 'scripts/orchestration-demo/compose.yml',
-            '-f', 'scripts/orchestration-demo/compose.a2a.yml'
+            '-f', 'containers/orchestrator/compose.yml',
+            '-f', 'containers/orchestrator/compose.a2a.yml'
         )
         Invoke-Docker ($a2a + @('build', 'a2a-orchestrator'))
         Invoke-Docker ($a2a + @('up', '-d', '--wait'))
@@ -203,7 +203,7 @@ try {
         if ($RunDemo) {
             $node = Get-Command node -ErrorAction SilentlyContinue
             if (-not $node) { throw "Node.js is required for -RunDemo. Install Node 20+ and rerun." }
-            & node scripts/orchestration-demo/demo.mjs --report scripts/orchestration-demo/demo-run.html
+            & node containers/orchestrator/demo.mjs --report containers/orchestrator/demo-run.html
             if ($LASTEXITCODE -ne 0) { throw "A2A demo failed with exit code $LASTEXITCODE" }
         }
     }

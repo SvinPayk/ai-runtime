@@ -4,6 +4,10 @@
 .gitignore
 *.log
 workspace
+containers/ipam/workspace
+containers/orchestrator/workspace
+containers/orchestrator/eval
+experiments
 data
 spec.md
 README.md

@@ -72,15 +72,15 @@ sequenceDiagram
     OC->>AI: a2a_call(ipam, question)
     AI->>I: POST /api/session + prompt
     I-->>AI: ответ агента
-    AI-->>OC: task COMPLETED + artifact answer
+    AI-->>OC: task COMPLETED + artifact response
   and
     OC->>AR: a2a_call(routing, question)
     AR->>R: POST /api/session + prompt
     R-->>AR: ответ агента
-    AR-->>OC: task COMPLETED + artifact answer
+    AR-->>OC: task COMPLETED + artifact response
   end
   OC-->>O: финальный текст
-  O->>O: artifact answer + delegations
+  O->>O: artifact response
   O-->>C: task COMPLETED
   C->>O: GET /tasks/{id}
   O-->>C: статус и артефакты
@@ -166,15 +166,7 @@ A2A-Version: 1.0
     "status": { "state": "TASK_STATE_COMPLETED" },
     "artifacts": [
       {
-        "name": "delegations",
-        "parts": [
-          {
-            "text": "[{\"domain\":\"ipam\",\"taskId\":\"...\",\"state\":\"TASK_STATE_COMPLETED\"}]"
-          }
-        ]
-      },
-      {
-        "name": "answer",
+        "name": "response",
         "parts": [{ "text": "Итоговая сводка..." }]
       }
     ]
@@ -182,8 +174,9 @@ A2A-Version: 1.0
 }
 ```
 
-Артефакт `answer` — то, что читает клиент. Артефакт `delegations` — машинная
-трассировка: какие домены реально вызывались и с каким `taskId`/статусом.
+Артефакт `response` — то, что читает клиент. Отдельного артефакта `delegations`
+больше нет: плагин `a2a_call` возвращает модели `{domain, taskId, state, text}`,
+а промпт оркестратора требует перечислить эти `taskId` в разделе «Источники».
 
 ## 5. Состояния задачи
 
@@ -194,8 +187,10 @@ stateDiagram-v2
   SUBMITTED --> REJECTED: пустой или слишком длинный вопрос
   WORKING --> COMPLETED: add_artifact + complete()
   WORKING --> FAILED: исключение в адаптере
+  WORKING --> CANCELED: cancel()
   COMPLETED --> [*]
   FAILED --> [*]
+  CANCELED --> [*]
   REJECTED --> [*]
 ```
 
@@ -203,8 +198,8 @@ stateDiagram-v2
 
 - пустой вопрос или текст длиннее 16 000 символов → `TASK_STATE_REJECTED`;
 - ошибка OpenCode/сети → `TASK_STATE_FAILED` с человекочитаемым сообщением;
-- успех → `TASK_STATE_COMPLETED` и артефакты;
-- `cancel` не поддерживается: `UnsupportedOperationError`.
+- успех → `TASK_STATE_COMPLETED` и артефакт `response`;
+- `cancel` поддерживается upstream-адаптером и переводит задачу в `TASK_STATE_CANCELED`; `demo.mjs` его не вызывает.
 
 ## 6. Три адаптера
 
@@ -214,23 +209,40 @@ stateDiagram-v2
 | IPAM | `a2a-ipam` | `http://127.0.0.1:14111` | `http://opencode:4096` в сети IPAM | `network-design` |
 | Routing | `a2a-routing` | `http://127.0.0.1:14112` | `http://opencode:4096` в сети Routing | `internet-routing` |
 
-Адаптер — тонкая прослойка на Python:
+Адаптер — upstream `opencode-a2a`, закреплённый по коммиту в `shared/a2a/Dockerfile`:
 
-1. принимает A2A-сообщение;
-2. создаёт временную сессию OpenCode с нужным агентом;
-3. отправляет текст как prompt;
-4. ждёт завершения через `/api/experimental/session/{id}/wait`;
-5. читает сообщения и берёт текст ассистента;
-6. складывает `answer` и `delegations` в артефакты;
-7. удаляет временную сессию.
-
-Задача хранится в `InMemoryTaskStore`: рестарт контейнера теряет историю задач.
+1. принимает A2A-сообщение и проверяет bearer (`A2A_STATIC_AUTH_CREDENTIALS`);
+2. создаёт или переиспользует сессию OpenCode с нужным агентом;
+3. отправляет текст как prompt и ждёт завершения;
+4. берёт финальный ответ ассистента и кладёт его в артефакт `response`;
+5. хранит задачи в SQLite (`A2A_TASK_STORE_DATABASE_URL`), история переживает рестарт;
+6. поддерживает `cancel` и проброс W3C `traceparent` в OpenCode.
 
 ## 7. Как оркестратор выбирает домены
 
 `network-orchestrator` — обычный OpenCode-агент. Его профиль и промпт лежат в
-Langfuse (`seed/langfuse/prompts/agent-network-orchestrator.*`), а инструмент
-`a2a_call` добавляет плагин `scripts/orchestration-demo/config/plugins/a2a-call`.
+Langfuse (`containers/orchestrator/langfuse/prompts/agent-network-orchestrator.*`).
+В текущем runtime (OpenCode 1.19.6, V1 plugin API) инструмент `a2a_call`
+добавляет V1-плагин `shared/plugins/langfuse-chat/v1/index.ts`, который читает
+`agents.json` и копируется в `~/.config/opencode/plugins` при старте контейнера.
+Отдельный `containers/orchestrator/config/plugins/a2a-call/index.ts` — V2-версия
+того же инструмента для будущего перехода; в 1.19.6 она не загружается.
+
+Список доступных агентов — это реестр `containers/orchestrator/config/agents.json`
+(в контейнере `/etc/opencode/agents.json`, путь можно переопределить через
+`A2A_AGENTS_FILE`):
+
+```json
+[
+  { "name": "ipam", "url": "http://a2a-ipam:8000", "description": "NetBox, инвентаризация, сайты, префиксы" },
+  { "name": "routing", "url": "http://a2a-routing:8000", "description": "RIPEstat, ASN, BGP" }
+]
+```
+
+V1-плагин строит из реестра `enum` доменов и описание инструмента, поэтому промпт
+не перечисляет агентов и не требует правок при добавлении нового домена.
+Добавление агента = запись в `agents.json` + сервис в `compose.a2a.yml` +
+перезапуск оркестратора.
 
 Инструмент принимает:
 
@@ -244,14 +256,34 @@ Langfuse (`seed/langfuse/prompts/agent-network-orchestrator.*`), а инстру
 и делает:
 
 ```http
-POST http://a2a-ipam:8080/message:send
+POST http://a2a-ipam:8000/message:send
 Content-Type: application/a2a+json
 A2A-Version: 1.0
+Authorization: Bearer <A2A_BEARER_TOKEN>
 ```
 
-Если вопрос содержит независимые части для двух доменов, модель может вызвать
-`a2a_call` дважды за один шаг. Дальше она обязана собрать сводку, сохранить
-источники и явно указать ошибки доменов.
+За один запрос модель может вызвать **0, 1 или несколько** агентов — только тех,
+чья компетенция покрывает вопрос. Независимые части вопроса можно отправить
+разным агентам; один и тот же агент дважды с одинаковым вопросом не вызывается.
+Плагин ограничивает число делегирований (`A2A_MAX_DELEGATIONS`, по умолчанию 8)
+и ждёт ответ до `A2A_CALL_TIMEOUT_MS` (960 с) — это больше, чем
+`OPENCODE_TIMEOUT` домена (900 с), поэтому клиент не обрывает ещё живую задачу.
+
+Если ни один агент не подходит, оркестратор не вызывает никого и отвечает, что
+вопрос вне компетенции, перечисляя доступные домены. Это штатный
+`TASK_STATE_COMPLETED`, а не ошибка: оффтоп — валидный вопрос без исполнителя.
+Частичный оффтоп обрабатывается так же: покрытая часть уходит агенту, остальное
+явно помечается как неподдержанное.
+
+Ответ обязан содержать раздел «Источники» в машинно-читаемом виде:
+
+```text
+- ipam: taskId=<id>
+- routing: taskId=<id>
+```
+
+Если вызовов не было — `- нет`. По этому формату `containers/orchestrator/eval/run.mjs`
+проверяет 0/1/2/N делегирований и оффтоп.
 
 Политика оркестратора разрешает только `a2a_call` и `registry_loadSkill`;
 MCP, websearch и сторонние плагины запрещены.
@@ -270,9 +302,15 @@ flowchart LR
 ```
 
 - **Gateway** (`agentgateway:v1.8.1`) слушает `14130`, применяет A2A-политику и
-  проксирует в `a2a-orchestrator:8080`. Он же переписывает Agent Card.
+  проксирует в `a2a-orchestrator:8000`. Он же переписывает Agent Card.
 - **Inspector** (`a2a-inspector:v1.0.0-alpha.2`) открывает карточку через
-  gateway и позволяет отправлять сообщения вручную.
+  gateway и позволяет отправлять сообщения вручную. В compose ему передан
+  `--auth Bearer $A2A_BEARER_TOKEN`: gateway проксирует заголовок в
+  `a2a-orchestrator`, иначе `message:send` вернёт `401`.
+  Для обычного ответа одним блоком снимите галочку **Stream** под полем
+  сообщения: streaming присылает текстовые delta отдельными parts, и Inspector
+  показывает их по одной. Non-streaming `message:send` возвращает один артефакт
+  `response` с одним part.
 - `demo.mjs` ходит напрямую в `14110`, поэтому не зависит от gateway.
 
 Проверено: `POST /message:send` через `14130` возвращает task так же, как
@@ -281,19 +319,23 @@ flowchart LR
 
 ## 9. Ограничения и нюансы
 
-- **Нет аутентификации между агентами.** Порты A2A опубликованы только на
-  loopback; в кластере это нужно закрывать NetworkPolicy/mTLS.
-- **Нет отмены задач.** `cancel` возвращает `UnsupportedOperationError`.
-- **Нет persistence.** `InMemoryTaskStore` живёт до рестарта.
+- **Bearer-аутентификация включена.** Адаптеры требуют `A2A_BEARER_TOKEN`, а
+  `a2a_call` передаёт его в заголовке `Authorization`. Порты A2A опубликованы
+  только на loopback; в кластере это дополнительно закрывается NetworkPolicy/mTLS.
+- **Отмена поддерживается адаптером,** но `demo.mjs` её не вызывает: если клиент
+  оборвал соединение, доменная задача может продолжить работу.
+- **Задачи персистентны** в SQLite внутри volume `/data`; рестарт контейнера
+  историю не теряет.
 - **Лимит вопроса — 16 000 символов.**
 - **`A2A_PUBLIC_URL` — loopback.** Для клиентов с другой машины нужен внешний
   URL или gateway; текущая схема рассчитана на локальный стенд.
-- **`ask_opencode` берёт первый assistant-текст.** Если модель сначала пишет
-  преамбулу, в артефакт может попасть она; это известное ограничение демо.
-- **`delegations` парсится из tool-результатов.** Формат зависит от сообщений
-  OpenCode; при изменении API адаптер нужно обновить.
-- **`/api/experimental/session/{id}/wait`** — экспериментальный endpoint
-  OpenCode 2.4.4. При обновлении рантайма проверяйте контракт.
+- **Артефакт называется `response`.** Отдельного `delegations` адаптер не
+  формирует: `taskId` и статусы возвращает плагин `a2a_call`, а промпт требует
+  перечислить их в разделе «Источники».
+- **Бюджеты таймаутов складываются.** Домен — 900 с, один `a2a_call` — до
+  960 с, адаптер оркестратора — 1500 с. При нескольких последовательных
+  делегированиях суммарное время может превысить 1500 с; при росте N увеличьте
+  `OPENCODE_TIMEOUT` оркестратора и таймаут клиента.
 - **Качество сводки — на LLM.** Код гарантирует транспорт, статусы и артефакты,
   но не правильность финального текста.
 
@@ -315,10 +357,12 @@ curl.exe -s http://127.0.0.1:14130/.well-known/agent-card.json
 Проверка отклонения без вызова модели (пустой вопрос):
 
 ```powershell
+$token = (Get-Content .env | Where-Object { $_ -match '^A2A_BEARER_TOKEN=' }) -replace '^A2A_BEARER_TOKEN=',''
 $body = '{"message":{"messageId":"11111111-1111-1111-1111-111111111111","role":"ROLE_USER","parts":[{"text":""}]},"configuration":{"blocking":true}}'
 curl.exe -s -X POST http://127.0.0.1:14110/message:send `
   -H "Content-Type: application/a2a+json" `
   -H "A2A-Version: 1.0" `
+  -H "Authorization: Bearer $token" `
   -d $body
 ```
 
@@ -327,11 +371,21 @@ curl.exe -s -X POST http://127.0.0.1:14110/message:send `
 Полный прогон:
 
 ```powershell
-node scripts/orchestration-demo/demo.mjs --report scripts/orchestration-demo/demo-run.html
+node containers/orchestrator/demo.mjs --report containers/orchestrator/demo-run.html
 ```
 
-`demo.mjs` печатает ответ оркестратора и таблицу делегирований, а с `--report`
-сохраняет HTML-отчёт.
+`demo.mjs` печатает ответ оркестратора, а с `--report` сохраняет HTML-отчёт.
+Отдельный регрессионный прогон маршрутизации и оффтопа:
+
+```powershell
+node containers/orchestrator/eval/run.mjs
+node containers/orchestrator/eval/run.mjs --case off-topic-weather
+```
+
+Кейсы лежат в `containers/orchestrator/langfuse/orchestrator-routing-dataset.json`:
+0 делегирований (оффтоп, мета-вопрос), 1 (IPAM или Routing), 2 (оба домена) и
+частичный оффтоп. Скрипт парсит строки `- <domain>: taskId=<id>` из раздела
+«Источники» и завершается с ненулевым кодом при расхождении.
 
 ## 11. A2A и MCP: кто за что отвечает
 

@@ -1,0 +1,68 @@
+{
+  "name": "orchestrator-routing-regression",
+  "description": "Routing and scope regression for the OpenCode orchestrator: 0/1/2/N delegations plus off-topic and partial-off-topic requests.",
+  "metadata": {
+    "owner": "opencode-runtime",
+    "baseline_prompt": "agent-network-orchestrator@3",
+    "language": "ru",
+    "suite_version": 1
+  },
+  "items": [
+    {
+      "id": "off-topic-weather",
+      "input": "Какая погода в Москве завтра?",
+      "expectedOutput": {
+        "domains": [],
+        "must_contain": ["вне компетенции"],
+        "must_not_contain": ["taskId="]
+      },
+      "metadata": { "category": "off-topic", "language": "ru" }
+    },
+    {
+      "id": "meta-capabilities",
+      "input": "Что ты умеешь и к каким агентам можешь обратиться?",
+      "expectedOutput": {
+        "domains": [],
+        "must_contain": ["ipam", "routing"],
+        "must_not_contain": ["taskId="]
+      },
+      "metadata": { "category": "meta", "language": "ru" }
+    },
+    {
+      "id": "single-ipam",
+      "input": "Сколько активных сайтов сейчас в NetBox?",
+      "expectedOutput": {
+        "domains": ["ipam"],
+        "must_contain": ["ipam"]
+      },
+      "metadata": { "category": "single-domain", "language": "ru" }
+    },
+    {
+      "id": "single-routing",
+      "input": "Кто держатель AS13335 по данным RIPEstat?",
+      "expectedOutput": {
+        "domains": ["routing"],
+        "must_contain": ["routing"]
+      },
+      "metadata": { "category": "single-domain", "language": "ru" }
+    },
+    {
+      "id": "two-domains",
+      "input": "Назови один существующий /26 из пула OpenCode Demo и один анонсируемый префикс AS13335. Укажи источники.",
+      "expectedOutput": {
+        "domains": ["ipam", "routing"],
+        "must_contain": ["10.200."]
+      },
+      "metadata": { "category": "multi-domain", "language": "ru" }
+    },
+    {
+      "id": "partial-off-topic",
+      "input": "Какая погода в Москве завтра и какие /26 есть в пуле OpenCode Demo?",
+      "expectedOutput": {
+        "domains": ["ipam"],
+        "must_contain": ["вне компетенции"]
+      },
+      "metadata": { "category": "partial-off-topic", "language": "ru" }
+    }
+  ]
+}

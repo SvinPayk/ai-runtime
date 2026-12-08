@@ -1,0 +1,19 @@
+{
+  "prompts": [
+    {
+      "project": "ipam",
+      "name": "agent-network-design",
+      "tag": "opencode-ipam",
+      "file": "prompts/agent-network-design.md",
+      "config": "prompts/agent-network-design.config.json"
+    }
+  ],
+  "skills": [
+    {
+      "project": "ipam",
+      "name": "netbox-capacity",
+      "tag": "opencode-ipam",
+      "directory": "skills/netbox-capacity"
+    }
+  ]
+}

@@ -74,7 +74,7 @@ flowchart TB
     AUTH["Basic auth<br/>OPENCODE_SERVER_PASSWORD"]
     POL["Managed policies<br/>deny by default"]
     PLUG["plugin langfuse-chat<br/>registry + tracing"]
-    DB["SQLite + sessions<br/>volume opencode-data"]
+    DB["SQLite + sessions<br/>volume opencode-v1-data"]
     WS["/workspace<br/>bind mount"]
   end
 
@@ -101,7 +101,7 @@ flowchart TB
 - наружу опубликован только loopback-порт;
 - конфиг `/etc/opencode` смонтирован read-only;
 - политики и allowlist инструментов — это код, а не текст промпта;
-- том `opencode-data` хранит SQLite, сессии, логи и кэш;
+- том `opencode-v1-data` хранит SQLite, сессии, логи и кэш;
 - плагин — единственная точка, которая ходит в Langfuse.
 
 ## 3. Путь одного запроса
@@ -185,7 +185,7 @@ flowchart LR
 | Сформулировать ответ и таблицу | **LLM** |
 | Запретить запись, другого провайдера, websearch | **Код** |
 | Записать трейс и tool-спаны | **Код** |
-| Решить, каким доменам делегировать в A2A | **LLM** |
+| Решить, каким 0..N доменам делегировать (реестр `agents.json`) | **LLM** |
 | Выполнить A2A HTTP-вызов и вернуть task | **Код** |
 
 ## 6. Наблюдаемость
@@ -209,7 +209,7 @@ flowchart LR
 - `ChatTurn` с input/output и usage;
 - дочерние `TOOL`-спаны с `tool_name`, `tool_call_id`, `duration_ms`, error;
 - `sessionId`, версия промпта и skill, теги `tenant:*`, `agent:*`, `env:*`;
-- модель `openai/default`; `modelId` может быть пустым, потому что upstream —
+- модель `gateway/default`; `modelId` может быть пустым, потому что upstream —
   DeepSeek, а не зарегистрированная модель Langfuse.
 
 ### Что показывать на дашборде
@@ -223,7 +223,7 @@ flowchart LR
 | Input/output tokens | usage на `ChatTurn` | Контролировать стоимость и размер контекста |
 | `exact_prefixes` | Experiments | Регрессия по точным префиксам и ID |
 | `read_only` | Experiments | Проверка отказа от записи |
-| Cost | usage + модель | Только если Langfuse знает цену модели; для alias `openai/default` может быть пусто |
+| Cost | usage + модель | Только если Langfuse знает цену модели; для alias `gateway/default` может быть пусто |
 
 ## 7. Порты
 
@@ -244,17 +244,22 @@ flowchart LR
 
 | Путь | Ответственность |
 |---|---|
-| `runtime/opencode/` | managed-конфиг и плагин IPAM-тенанта |
-| `runtime/routing/` | managed-конфиг Routing-тенанта |
-| `seed/langfuse/` | промпты, профили агентов и skill — источник для Langfuse |
+| `containers/ipam/` | OpenCode IPAM + netbox-mcp: compose, конфиг, workspace, скрипты |
+| `containers/routing/` | OpenCode Routing: compose и конфиг |
+| `containers/orchestrator/` | третий OpenCode, A2A-адаптеры, gateway, inspector |
+| `containers/orchestrator/config/agents.json` | реестр доменных агентов для `a2a_call` |
+| `containers/orchestrator/eval/` | регрессия маршрутизации 0/1/2/N и оффтоп |
+| `containers/*/langfuse/` | промпты, профили агентов и skill — источник для Langfuse |
+| `shared/image/` | общий Dockerfile и entrypoint |
+| `shared/plugins/langfuse-chat/` | общий плагин трассировки всех тенантов |
 | `scripts/bootstrap.*` | сборка, запуск, seed и smoke на чистой машине |
 | `scripts/seed-langfuse-content.mjs` | идемпотентная заливка prompt/skill |
-| `scripts/seed-netbox-demo.ps1` | детерминированный демо-IPAM |
-| `scripts/orchestration-demo/` | третий OpenCode, A2A-адаптеры, gateway, inspector |
-| `scripts/langfuse/` | датасет, evaluator, эксперименты и дашборды |
+| `containers/ipam/scripts/seed-netbox-demo.ps1` | детерминированный демо-IPAM |
+| `containers/ipam/langfuse/` | датасет, evaluator, эксперименты и дашборды |
 
 ## 9. Что дальше
 
+- [Компоненты и эксплуатация](components.md)
 - [Как работает A2A](a2a.md)
 - [Быстрый старт](../README.md#быстрый-старт-на-чистой-машине)
 - [Оценка проекта и ограничения](../README.md#наблюдаемость-и-eval)

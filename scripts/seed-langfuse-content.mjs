@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// Idempotently sync prompts and skills from seed/langfuse into Langfuse.
+// Idempotently sync prompts and skills from containers/*/langfuse into Langfuse.
+// Each container owns a `langfuse/manifest.json` next to its prompt and skill
+// files, so the tenant content lives with the container that uses it.
 //
 // Usage:
 //   node scripts/seed-langfuse-content.mjs
@@ -15,7 +17,7 @@ import { fileURLToPath } from "node:url"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, "..")
-const seedDir = join(root, "seed", "langfuse")
+const containersDir = join(root, "containers")
 
 const args = process.argv.slice(2)
 const check = args.includes("--check")
@@ -139,9 +141,29 @@ function filesEqual(left, right) {
   )
 }
 
-async function syncPrompt(client, projectName, entry) {
-  const text = await readFile(join(seedDir, entry.file), "utf8")
-  const config = JSON.parse(await readFile(join(seedDir, entry.config), "utf8"))
+async function loadManifests() {
+  const entries = []
+  const containers = await readdir(containersDir, { withFileTypes: true })
+  for (const container of containers) {
+    if (!container.isDirectory()) continue
+    const baseDir = join(containersDir, container.name, "langfuse")
+    const manifestPath = join(baseDir, "manifest.json")
+    let manifest
+    try {
+      manifest = JSON.parse(await readFile(manifestPath, "utf8"))
+    } catch (error) {
+      if (error.code === "ENOENT") continue
+      throw new Error(`Cannot read ${manifestPath}: ${error.message}`)
+    }
+    for (const entry of manifest.prompts ?? []) entries.push({ kind: "prompt", baseDir, entry })
+    for (const entry of manifest.skills ?? []) entries.push({ kind: "skill", baseDir, entry })
+  }
+  return entries
+}
+
+async function syncPrompt(client, projectName, entry, baseDir) {
+  const text = await readFile(join(baseDir, entry.file), "utf8")
+  const config = JSON.parse(await readFile(join(baseDir, entry.config), "utf8"))
 
   let current
   try {
@@ -175,13 +197,13 @@ async function syncPrompt(client, projectName, entry) {
     config,
     labels: ["production"],
     tags,
-    commitMessage: "Sync from seed/langfuse",
+    commitMessage: "Sync from containers/*/langfuse",
   })
   console.log(`  ${projectName}/${entry.name}: created v${created.version}`)
 }
 
-async function syncSkill(client, projectName, entry) {
-  const files = await readFiles(join(seedDir, entry.directory))
+async function syncSkill(client, projectName, entry, baseDir) {
+  const files = await readFiles(join(baseDir, entry.directory))
 
   let current
   try {
@@ -212,7 +234,7 @@ async function syncSkill(client, projectName, entry) {
   if (!sameFiles) {
     const created = await client("POST", "/api/public/skills", {
       files,
-      commitMessage: "Sync from seed/langfuse",
+      commitMessage: "Sync from containers/*/langfuse",
     })
     version = created.version
     console.log(`  ${projectName}/${entry.name}: created v${version}`)
@@ -239,10 +261,10 @@ async function main() {
     orchestrator: projectConfig("LANGFUSE_ORCHESTRATOR", null),
   }
 
-  const manifest = JSON.parse(await readFile(join(seedDir, "manifest.json"), "utf8"))
-  const selected = (entry) => !projectFilter || entry.project === projectFilter
-  const prompts = (manifest.prompts ?? []).filter(selected)
-  const skills = (manifest.skills ?? []).filter(selected)
+  const selected = (item) => !projectFilter || item.entry.project === projectFilter
+  const entries = await loadManifests()
+  const prompts = entries.filter((item) => item.kind === "prompt" && selected(item))
+  const skills = entries.filter((item) => item.kind === "skill" && selected(item))
 
   if (projectFilter && !projects[projectFilter]) {
     throw new Error(`Unknown project: ${projectFilter} (expected ipam, routing or orchestrator)`)
@@ -251,28 +273,28 @@ async function main() {
   console.log(`Langfuse content ${check ? "check" : "sync"}`)
   let failures = 0
 
-  for (const entry of prompts) {
+  for (const { entry, baseDir } of prompts) {
     const project = projects[entry.project]
     if (!project?.publicKey || !project?.secretKey) {
       console.warn(`  ${entry.project}/${entry.name}: skipped (project credentials are not set)`)
       continue
     }
     try {
-      await syncPrompt(client(project), entry.project, entry)
+      await syncPrompt(client(project), entry.project, entry, baseDir)
     } catch (error) {
       failures++
       console.error(`  ${entry.project}/${entry.name}: FAILED: ${error.message}`)
     }
   }
 
-  for (const entry of skills) {
+  for (const { entry, baseDir } of skills) {
     const project = projects[entry.project]
     if (!project?.publicKey || !project?.secretKey) {
       console.warn(`  ${entry.project}/${entry.name}: skipped (project credentials are not set)`)
       continue
     }
     try {
-      await syncSkill(client(project), entry.project, entry)
+      await syncSkill(client(project), entry.project, entry, baseDir)
     } catch (error) {
       failures++
       console.error(`  ${entry.project}/${entry.name}: FAILED: ${error.message}`)

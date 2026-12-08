@@ -1,0 +1,51 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // The runtime is pinned by the image tag. Do not self-update.
+  "update": "disable",
+
+  // One OpenAI-compatible LLM gateway per deployment. V1 uses the AI SDK
+  // provider package pinned to the version that matches the runtime.
+  "model": "gateway/default",
+  "default_agent": "network-design",
+
+  "provider": {
+    "gateway": {
+      "npm": "@ai-sdk/openai-compatible@2.0.96",
+      "name": "Tenant LLM gateway",
+      "options": {
+        "baseURL": "{env:LLM_BASE_URL}",
+        "apiKey": "{env:OPENAI_API_KEY}"
+      },
+      "models": {
+        "default": {
+          "name": "Tenant default model",
+          "id": "{env:LLM_MODEL_ID}"
+        }
+      }
+    }
+  },
+
+  // Read-only NetBox MCP. The server runs as a sibling compose service and is
+  // guarded by a local bearer token; see NETBOX_MCP_* in .env.
+  "mcp": {
+    "netbox": {
+      "type": "remote",
+      "url": "{env:NETBOX_MCP_URL}",
+      "enabled": true,
+      "headers": {
+        "Authorization": "Bearer {env:NETBOX_MCP_AUTH_TOKEN}"
+      }
+    }
+  },
+
+  // Defense in depth. Agent tool allowlists are registered by the Langfuse
+  // plugin from the published profile; this global layer denies the dangerous
+  // built-ins even if a profile is misconfigured.
+  "permission": {
+    "edit": "deny",
+    "bash": "deny",
+    "webfetch": "deny",
+    "external_directory": "deny"
+  }
+}

@@ -1,0 +1,35 @@
+name: opencode-routing
+
+services:
+  opencode:
+    image: ${OPENCODE_RUNTIME_IMAGE:-opencode-runtime:local}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OPENCODE_ROUTING_HOST_PORT:-14097}:4096"
+    environment:
+      OPENCODE_SERVER_PASSWORD: ${OPENCODE_ROUTING_SERVER_PASSWORD:-${OPENCODE_SERVER_PASSWORD:?set OPENCODE_SERVER_PASSWORD in .env}}
+      OPENCODE_PORT: "4096"
+      OPENCODE_MODEL: ${OPENCODE_MODEL:-gateway/default}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL_ID: ${LLM_MODEL_ID:-gpt-4.1-mini}
+      LANGFUSE_BASE_URL: ${LANGFUSE_ROUTING_BASE_URL:-${LANGFUSE_BASE_URL:-}}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_ROUTING_PUBLIC_KEY:-${LANGFUSE_PUBLIC_KEY:-}}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_ROUTING_SECRET_KEY:-${LANGFUSE_SECRET_KEY:-}}
+      LANGFUSE_DOMAIN_TAG: ${LANGFUSE_ROUTING_DOMAIN_TAG:-opencode-routing}
+      LANGFUSE_OTLP_ENDPOINT: ${LANGFUSE_ROUTING_OTLP_ENDPOINT:-}
+      LANGFUSE_TRACING_ENABLED: ${LANGFUSE_ROUTING_TRACING_ENABLED:-false}
+      OPENCODE_DISABLE_MODELS_FETCH: ${OPENCODE_DISABLE_MODELS_FETCH:-1}
+      OPENCODE_LOG_LEVEL: ${OPENCODE_LOG_LEVEL:-info}
+      DEPLOY_ENV: ${DEPLOY_ENV:-local}
+      OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES:-tenant=local-tenant,service.namespace=opencode-tenant}
+    volumes:
+      - routing-v1-data:/home/opencode
+      - ./config:/etc/opencode:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  routing-v1-data:

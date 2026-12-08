@@ -1,0 +1,12 @@
+{
+  "prompts": [
+    {
+      "project": "orchestrator",
+      "name": "agent-network-orchestrator",
+      "tag": "opencode-orchestrator",
+      "file": "prompts/agent-network-orchestrator.md",
+      "config": "prompts/agent-network-orchestrator.config.json"
+    }
+  ],
+  "skills": []
+}

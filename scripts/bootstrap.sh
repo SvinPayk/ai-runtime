@@ -89,12 +89,12 @@ cd "$ROOT"
 if [ "$SKIP_BUILD" -eq 0 ]; then
   echo
   echo "Building the runtime image"
-  docker compose --env-file "$ENV_FILE" build
+  docker compose --env-file "$ENV_FILE" -f containers/ipam/compose.yml build
 fi
 
 echo
 echo "Starting the IPAM tenant"
-docker compose --env-file "$ENV_FILE" up -d --wait
+docker compose --env-file "$ENV_FILE" -f containers/ipam/compose.yml up -d --wait
 
 echo
 echo "Seeding Langfuse prompts and skills"
@@ -111,7 +111,7 @@ if [ "$SKIP_NETBOX" -eq 0 ]; then
   echo
   echo "Seeding NetBox demo data"
   if command -v pwsh >/dev/null 2>&1; then
-    if ! pwsh -NoProfile -File scripts/seed-netbox-demo.ps1; then
+    if ! pwsh -NoProfile -File containers/ipam/scripts/seed-netbox-demo.ps1; then
       echo "WARNING: NetBox seed failed; fix the token and rerun." >&2
     fi
   else
@@ -119,7 +119,7 @@ if [ "$SKIP_NETBOX" -eq 0 ]; then
       -v "$ROOT:/work" -w /work \
       --env-file "$ENV_FILE" \
       mcr.microsoft.com/powershell:lts-alpine \
-      pwsh -NoProfile -File scripts/seed-netbox-demo.ps1; then
+      pwsh -NoProfile -File containers/ipam/scripts/seed-netbox-demo.ps1; then
       echo "WARNING: NetBox seed failed; fix the token and rerun." >&2
     fi
   fi
@@ -130,20 +130,20 @@ fi
 
 echo
 echo "Smoke-testing the IPAM tenant"
-docker compose --env-file "$ENV_FILE" exec -T opencode opencode-runtime-smoke
+docker compose --env-file "$ENV_FILE" -f containers/ipam/compose.yml exec -T opencode opencode-runtime-smoke
 
 echo
 echo "Starting the Routing tenant"
-docker compose --env-file "$ENV_FILE" -f docker-compose.routing.yml up -d --wait
-docker compose --env-file "$ENV_FILE" -f docker-compose.routing.yml exec -T opencode opencode-runtime-smoke internet-routing
+docker compose --env-file "$ENV_FILE" -f containers/routing/compose.yml up -d --wait
+docker compose --env-file "$ENV_FILE" -f containers/routing/compose.yml exec -T opencode opencode-runtime-smoke internet-routing
 
 if [ "$WITH_ORCH" -eq 1 ]; then
   echo
   echo "Starting the A2A orchestration demo"
   A2A=(
     compose --env-file "$ENV_FILE"
-    -f scripts/orchestration-demo/compose.yml
-    -f scripts/orchestration-demo/compose.a2a.yml
+    -f containers/orchestrator/compose.yml
+    -f containers/orchestrator/compose.a2a.yml
   )
   docker "${A2A[@]}" build a2a-orchestrator
   docker "${A2A[@]}" up -d --wait
@@ -153,7 +153,7 @@ if [ "$WITH_ORCH" -eq 1 ]; then
       echo "Node.js is required for --run-demo. Install Node 20+ and rerun." >&2
       exit 1
     fi
-    node scripts/orchestration-demo/demo.mjs --report scripts/orchestration-demo/demo-run.html
+    node containers/orchestrator/demo.mjs --report containers/orchestrator/demo-run.html
   fi
 fi
 

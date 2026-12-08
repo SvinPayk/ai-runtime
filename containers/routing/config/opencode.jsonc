@@ -1,0 +1,39 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "update": "disable",
+  "model": "gateway/default",
+  "default_agent": "internet-routing",
+
+  "provider": {
+    "gateway": {
+      "npm": "@ai-sdk/openai-compatible@2.0.96",
+      "name": "Tenant LLM gateway",
+      "options": {
+        "baseURL": "{env:LLM_BASE_URL}",
+        "apiKey": "{env:OPENAI_API_KEY}"
+      },
+      "models": {
+        "default": {
+          "name": "Tenant default model",
+          "id": "{env:LLM_MODEL_ID}"
+        }
+      }
+    }
+  },
+
+  "mcp": {
+    "ripestat": {
+      "type": "remote",
+      "url": "https://gateway.pipeworx.io/ripe-stat/mcp?meta=0",
+      "enabled": true,
+      "oauth": false
+    }
+  },
+
+  "permission": {
+    "edit": "deny",
+    "bash": "deny",
+    "webfetch": "deny",
+    "external_directory": "deny"
+  }
+}

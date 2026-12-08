@@ -1,0 +1,1 @@
+{"message":{"messageId":"v1-orch-simple","role":"ROLE_USER","parts":[{"text":"Use a2a_call with domain ipam to ask: which /26 prefixes are in the OpenCode Demo pool? Then summarize the answer."}]},"configuration":{"blocking":true}}

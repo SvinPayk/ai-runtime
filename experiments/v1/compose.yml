@@ -1,0 +1,78 @@
+name: opencode-v1-experiment
+
+services:
+  opencode:
+    image: ghcr.io/anomalyco/opencode:1.19.6
+    command: ["serve", "--hostname", "0.0.0.0", "--port", "4096"]
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+      - ./langfuse-auth.env
+    environment:
+      OPENCODE_SERVER_PASSWORD: ${OPENCODE_SERVER_PASSWORD:?set OPENCODE_SERVER_PASSWORD}
+      OPENAI_API_KEY: ${LLM_API_KEY:?set LLM_API_KEY}
+      OPENCODE_DISABLE_MODELS_FETCH: "1"
+      LANGFUSE_DOMAIN_TAG: opencode-ipam
+      NETBOX_MCP_URL: http://netbox-mcp:8000/mcp
+      NETBOX_MCP_AUTH_TOKEN: ${NETBOX_MCP_AUTH_TOKEN:?set NETBOX_MCP_AUTH_TOKEN}
+    ports:
+      - "127.0.0.1:14296:4096"
+    volumes:
+      - ./opencode.jsonc:/etc/opencode/opencode.jsonc:ro
+      - ./workspace:/workspace
+      - ../../shared/plugins/langfuse-chat/v1/index.ts:/root/.config/opencode/plugins/langfuse-chat.ts:ro
+      - ../../shared/plugins/langfuse-chat/registry.ts:/root/.config/opencode/registry.ts:ro
+      - ../../shared/plugins/langfuse-chat/exporter.ts:/root/.config/opencode/exporter.ts:ro
+    depends_on:
+      netbox-mcp:
+        condition: service_healthy
+
+  netbox-mcp:
+    image: ${NETBOX_MCP_IMAGE:-netboxlabs/netbox-mcp-server:1.5.0}
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      NETBOX_URL: ${NETBOX_URL:?set NETBOX_URL}
+      NETBOX_TOKEN: ${NETBOX_TOKEN:?set NETBOX_TOKEN}
+      MCP_AUTH_TOKEN: ${NETBOX_MCP_AUTH_TOKEN:?set NETBOX_MCP_AUTH_TOKEN}
+      TRANSPORT: http
+      HOST: 0.0.0.0
+      PORT: "8000"
+      VERIFY_SSL: ${NETBOX_VERIFY_SSL:-true}
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+
+  a2a:
+    image: opencode-a2a:spike
+    restart: unless-stopped
+    depends_on:
+      opencode:
+        condition: service_started
+    ports:
+      - "127.0.0.1:14240:8000"
+    environment:
+      OPENCODE_API_VERSION: v1
+      OPENCODE_BASE_URL: http://opencode:4096
+      OPENCODE_AUTH_USERNAME: opencode
+      OPENCODE_AUTH_PASSWORD: ${OPENCODE_SERVER_PASSWORD:?set OPENCODE_SERVER_PASSWORD}
+      OPENCODE_AGENT: network-design
+      OPENCODE_WORKSPACE_ROOT: /workspace
+      A2A_STATIC_AUTH_CREDENTIALS: '[{"scheme":"bearer","token":"local-a2a","principal":"local"}]'
+      A2A_HOST: 0.0.0.0
+      A2A_PORT: "8000"
+      A2A_PUBLIC_URL: http://127.0.0.1:14240
+      A2A_TASK_STORE_DATABASE_URL: sqlite+aiosqlite:////data/a2a.db
+      A2A_CLIENT_ALLOW_PRIVATE_HOSTS: "true"
+      A2A_LOG_LEVEL: INFO
+    volumes:
+      - a2a-data:/data
+
+volumes:
+  a2a-data:

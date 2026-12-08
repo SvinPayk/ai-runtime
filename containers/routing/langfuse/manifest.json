@@ -1,0 +1,12 @@
+{
+  "prompts": [
+    {
+      "project": "routing",
+      "name": "agent-internet-routing",
+      "tag": "opencode-routing",
+      "file": "prompts/agent-internet-routing.md",
+      "config": "prompts/agent-internet-routing.config.json"
+    }
+  ],
+  "skills": []
+}

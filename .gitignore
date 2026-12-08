@@ -1,10 +1,13 @@
 .env
 .env.*
+*.env
 !.env.example
 data/
-workspace/*
-!workspace/.gitkeep
+containers/ipam/workspace/*
+!containers/ipam/workspace/.gitkeep
+containers/orchestrator/workspace/*
+!containers/orchestrator/workspace/.gitkeep
 
 node_modules/
 *.log
-scripts/orchestration-demo/demo-run.html
+containers/orchestrator/demo-run.html
